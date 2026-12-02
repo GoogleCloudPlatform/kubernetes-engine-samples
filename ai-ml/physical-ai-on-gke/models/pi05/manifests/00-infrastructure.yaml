@@ -15,16 +15,16 @@
 # ---------------------------------------------------------------------------
 # Physical AI on GKE - Base Infrastructure
 #
-# Creates the Kubernetes ServiceAccount (bound to a Google Service Account via
-# Workload Identity) and the Cloud Storage FUSE PersistentVolume / Claim that
-# every phase of this sample mounts at /checkpoint.
+# Creates the Kubernetes ServiceAccount (granted direct bucket access via
+# Workload Identity Federation for GKE) and the Cloud Storage FUSE
+# PersistentVolume / Claim that every phase of this sample mounts at
+# /checkpoint.
 #
-# BEFORE APPLYING, replace the two placeholders below:
+# BEFORE APPLYING, replace the placeholder below:
 #   GCS_BUCKET_NAME  -> your Cloud Storage bucket (no gs:// prefix)
-#   GSA_EMAIL        -> your Google Service Account email
 #
 # Example:
-#   sed -e "s/GCS_BUCKET_NAME/${BUCKET}/g" -e "s/GSA_EMAIL/${GSA}/g" \
+#   sed "s/GCS_BUCKET_NAME/${BUCKET}/g" \
 #     models/pi05/manifests/00-infrastructure.yaml | kubectl apply -f -
 # ---------------------------------------------------------------------------
 apiVersion: v1
@@ -32,9 +32,6 @@ kind: ServiceAccount
 metadata:
   name: workload-identity-k8s-sa
   namespace: default
-  annotations:
-    # Google Service Account granted roles/storage.objectAdmin on the bucket.
-    iam.gke.io/gcp-service-account: GSA_EMAIL
 ---
 apiVersion: v1
 kind: PersistentVolume
