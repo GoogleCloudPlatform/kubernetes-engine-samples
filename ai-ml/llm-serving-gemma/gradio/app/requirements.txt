@@ -1,1 +1,2 @@
-gradio==5.31.0
+gradio==6.16.0
+requests==2.33.1

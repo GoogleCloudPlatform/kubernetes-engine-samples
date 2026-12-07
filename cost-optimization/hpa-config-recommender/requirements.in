@@ -17,13 +17,13 @@ idna==3.10
 numpy==1.26.4
 pandas==2.2.2
 proto-plus==1.25.0
-protobuf==5.29.5
-pyasn1==0.6.2
+protobuf==5.29.6
+pyasn1==0.6.3
 pyasn1_modules==0.4.1
 python-dateutil==2.9.0.post0
 pyarrow==19.0.0
 pytz==2024.2
-requests==2.32.4
+requests==2.33.0
 rsa==4.9
 six==1.16.0
 tzdata==2024.2
