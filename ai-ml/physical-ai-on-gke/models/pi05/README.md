@@ -56,8 +56,7 @@ Create the ServiceAccount and the Cloud Storage FUSE `PersistentVolume` / `Persi
 mounted at `/checkpoint` by every phase:
 
 ```bash
-sed -e "s/GCS_BUCKET_NAME/${BUCKET}/g" \
-    -e "s|GSA_EMAIL|${GSA}@${PROJECT_ID}.iam.gserviceaccount.com|g" \
+sed "s/GCS_BUCKET_NAME/${BUCKET}/g" \
     models/pi05/manifests/00-infrastructure.yaml | kubectl apply -f -
 
 kubectl get pvc physical-ai-checkpoint-pvc   # must report Bound
