@@ -95,23 +95,16 @@ All phases read and write through a single Cloud Storage bucket mounted at `/che
 
 ```bash
 export PROJECT_ID="$(gcloud config get-value project)"
+export PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')"
 export BUCKET="your-physical-ai-bucket"
-export GSA="physical-ai-sa"
 
 # Create the bucket that backs /checkpoint
 gcloud storage buckets create "gs://${BUCKET}" --location=us-central1
 
-# Create a Google Service Account and grant it access to the bucket
-gcloud iam service-accounts create "${GSA}"
+# Grant bucket access directly to the Kubernetes ServiceAccount via Workload Identity Federation for GKE
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
-  --member="serviceAccount:${GSA}@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/storage.objectAdmin
-
-# Bind it to the Kubernetes ServiceAccount used by this sample
-gcloud iam service-accounts add-iam-policy-binding \
-  "${GSA}@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/iam.workloadIdentityUser \
-  --member="serviceAccount:${PROJECT_ID}.svc.id.goog[default/workload-identity-k8s-sa]"
+  --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/default/sa/workload-identity-k8s-sa" \
+  --role="roles/storage.objectAdmin"
 ```
 
 ### 3. Bootstrap Cluster Infrastructure
@@ -119,8 +112,7 @@ gcloud iam service-accounts add-iam-policy-binding \
 [`00-infrastructure.yaml`](models/pi05/manifests/00-infrastructure.yaml) creates the Kubernetes ServiceAccount plus the Cloud Storage FUSE `PersistentVolume` and `PersistentVolumeClaim` (`physical-ai-checkpoint-pvc`) that every phase mounts:
 
 ```bash
-sed -e "s/GCS_BUCKET_NAME/${BUCKET}/g" \
-    -e "s|GSA_EMAIL|${GSA}@${PROJECT_ID}.iam.gserviceaccount.com|g" \
+sed "s/GCS_BUCKET_NAME/${BUCKET}/g" \
     models/pi05/manifests/00-infrastructure.yaml | kubectl apply -f -
 
 # Verify the claim is Bound before continuing
@@ -515,12 +507,11 @@ Each stage of the stack is decoupled into its own independent Kubernetes manifes
 
 ### End-to-End Sequential Run Command:
 
-Assumes the [Prerequisites](#prerequisites) are complete (`BUCKET`, `GSA`, and `PROJECT_ID` exported).
+Assumes the [Prerequisites](#prerequisites) are complete (`BUCKET` exported and bucket IAM configured).
 
 ```bash
 # 0. Bootstrap ServiceAccount + Cloud Storage FUSE PV/PVC
-sed -e "s/GCS_BUCKET_NAME/${BUCKET}/g" \
-    -e "s|GSA_EMAIL|${GSA}@${PROJECT_ID}.iam.gserviceaccount.com|g" \
+sed "s/GCS_BUCKET_NAME/${BUCKET}/g" \
     models/pi05/manifests/00-infrastructure.yaml | kubectl apply -f -
 
 # 1. Publish scripts/tools ConfigMaps
