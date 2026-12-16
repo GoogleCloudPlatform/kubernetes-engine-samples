@@ -1,6 +1,8 @@
+import atexit
 import sys
 import socket
 import os
+import threading
 from datetime import datetime
 from urllib.parse import urlparse
 import emoji
@@ -88,6 +90,52 @@ class WhereamiPayload(object):
         else:
             logging.warning("Unable to access GCE metadata endpoint.")
 
+        # Persistent HTTP session for connection pooling to backend services
+        self._http_session = requests.Session()
+        http_adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
+        self._http_session.mount("http://", http_adapter)
+        self._http_session.mount("https://", http_adapter)
+
+        # Thread-safe cache of long-lived gRPC channels/stubs per backend target
+        self._grpc_channels = {}
+        self._grpc_lock = threading.Lock()
+        atexit.register(self.close)
+
+    def close(self):
+        """Close pooled HTTP session and cached gRPC channels cleanly on shutdown."""
+        try:
+            self._http_session.close()
+        except Exception:
+            pass
+        with self._grpc_lock:
+            for channel, _ in self._grpc_channels.values():
+                try:
+                    channel.close()
+                except Exception:
+                    pass
+            self._grpc_channels.clear()
+
+    def _get_grpc_stub(self, backend_service):
+        """Return a cached, thread-safe gRPC stub for backend_service."""
+        with self._grpc_lock:
+            cached = self._grpc_channels.get(backend_service)
+            if cached is not None:
+                return cached[1]
+
+            port = self._extract_grpc_port(backend_service)
+            if port in GRPC_SECURE_PORTS:
+                logging.info("Using gRPC secure channel for %s.", backend_service)
+                channel = grpc.secure_channel(
+                    backend_service, grpc.ssl_channel_credentials()
+                )
+            else:
+                logging.info("Using gRPC insecure channel for %s.", backend_service)
+                channel = grpc.insecure_channel(backend_service)
+
+            stub = whereami_pb2_grpc.WhereamiStub(channel)
+            self._grpc_channels[backend_service] = (channel, stub)
+            return stub
+
     @staticmethod
     def _extract_grpc_port(target):
         """Safely extract port string from host:port or [ipv6]:port."""
@@ -142,7 +190,7 @@ class WhereamiPayload(object):
                 return None
 
             try:
-                r = requests.get(
+                r = self._http_session.get(
                     backend_service,
                     headers=getForwardHeaders(request_headers),
                     timeout=BACKEND_TIMEOUT,
@@ -164,21 +212,10 @@ class WhereamiPayload(object):
                 return None
 
             try:
-                port = self._extract_grpc_port(backend_service)
-                if port in GRPC_SECURE_PORTS:
-                    logging.info("Using gRPC secure channel.")
-                    channel_ctx = grpc.secure_channel(
-                        backend_service, grpc.ssl_channel_credentials()
-                    )
-                else:
-                    logging.info("Using gRPC insecure channel.")
-                    channel_ctx = grpc.insecure_channel(backend_service)
-
-                with channel_ctx as channel:
-                    stub = whereami_pb2_grpc.WhereamiStub(channel)
-                    backend_result = stub.GetPayload(
-                        whereami_pb2.Empty(), timeout=BACKEND_TIMEOUT
-                    )
+                stub = self._get_grpc_stub(backend_service)
+                backend_result = stub.GetPayload(
+                    whereami_pb2.Empty(), timeout=BACKEND_TIMEOUT
+                )
 
             except Exception as exc:
                 backend_result = None
