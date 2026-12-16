@@ -1,5 +1,7 @@
 FROM python:3.14-slim
 
+#MAINTAINER Alex Mattson "alex.mattson@gmail.com"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl && \
     apt-get clean && \
