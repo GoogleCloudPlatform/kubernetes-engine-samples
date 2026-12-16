@@ -576,5 +576,9 @@ if __name__ == '__main__':
         port = int(os.environ.get('PORT', 8080))
         host = host_ip.strip('[]')  # stripping out the brackets if present
         threads = int(os.environ.get('HTTP_THREADS', max(4, (multiprocessing.cpu_count() or 1) * 2)))
-        logging.info('HTTP server listening on %s:%s', host, port)
-        waitress.serve(app, host=host, port=port, threads=threads)
+        if host == '::':
+            logging.info('HTTP server listening on dual-stack *:%s', port)
+            waitress.serve(app, listen=f'*:{port}', threads=threads)
+        else:
+            logging.info('HTTP server listening on %s:%s', host, port)
+            waitress.serve(app, host=host, port=port, threads=threads)
