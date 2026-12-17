@@ -37,6 +37,8 @@ spec:
         runAsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: whereami
         securityContext:
@@ -63,12 +65,12 @@ spec:
             containerPort: 8080
         {{- if .Values.config.grpc.enabled }}
         readinessProbe:
-          exec:
-            command: ["/bin/grpc_health_probe", "-addr=:9090"]
-          initialDelaySeconds: 5
+          grpc:
+            port: 9090
+          initialDelaySeconds: 10
         livenessProbe:
-          exec:
-            command: ["/bin/grpc_health_probe", "-addr=:9090"]
+          grpc:
+            port: 9090
           initialDelaySeconds: 10
         {{- else }}
         livenessProbe:

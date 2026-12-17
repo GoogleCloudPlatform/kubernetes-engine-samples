@@ -22,6 +22,7 @@ import time
 import threading
 import resource
 from flask_cors import CORS
+import waitress
 import whereami_payload
 # gRPC stuff
 from concurrent import futures
@@ -78,7 +79,7 @@ if os.getenv("TRACE_SAMPLING_RATIO"):
 
     try:
         trace_sampling_ratio = float(os.getenv("TRACE_SAMPLING_RATIO"))
-    except:
+    except ValueError:
         logging.warning("Invalid trace ratio provided.")  # invalid value? just keep at 0%
 
 # if tracing is desired, set up trace provider / exporter
@@ -111,11 +112,13 @@ app = Flask(__name__)
 handler = logging.StreamHandler(sys.stdout)
 app.logger.addHandler(handler)
 #app.logger.propagate = True
-app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True
+app.json.compact = False
+app.json.ensure_ascii = False  # otherwise our emojis get hosed
 FlaskInstrumentor().instrument_app(app)
 RequestsInstrumentor().instrument()  # enable tracing for Requests
-app.config['JSON_AS_ASCII'] = False  # otherwise our emojis get hosed
-CORS(app)  # enable CORS
+cors_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
+if cors_origins:
+    CORS(app, origins=[o.strip() for o in cors_origins.split(",") if o.strip()])
 metrics = PrometheusMetrics(app)  # enable Prom metrics
 
 # gRPC setup
@@ -147,8 +150,10 @@ class RequestLoggingInterceptor(grpc.ServerInterceptor):
 
         def logging_wrapper(request, context):
             if handler_call_details.method != f'/{health.SERVICE_NAME}/Check':
+                safe_method = str(handler_call_details.method).replace('\r', '\\r').replace('\n', '\\n')
+                safe_peer = str(context.peer()).replace('\r', '\\r').replace('\n', '\\n')
                 self._logger.info(
-                    f"gRPC request received: Method='{handler_call_details.method}', Peer='{context.peer()}'")
+                    "gRPC request received: Method='%s', Peer='%s'", safe_method, safe_peer)
             return handler.unary_unary(request, context)
 
         return grpc.unary_unary_rpc_method_handler(
@@ -200,11 +205,11 @@ def grpc_serve():
     server.wait_for_termination()
 
 
-# HTTP heathcheck
+# HTTP healthcheck
 @app.route('/healthz')  # healthcheck endpoint
 @metrics.do_not_track()  # exclude from prom metrics
 def i_am_healthy():
-    return ('OK')
+    return Response('OK', mimetype='text/plain')
 
 
 # ORCA custom metrics tracking (optimized: static cgroup discovery, decoupled background sampling, sliding window rates)
@@ -522,6 +527,10 @@ if os.getenv('ENABLE_ORCA_HEADERS') == 'True':
 
 @app.after_request
 def add_orca_headers(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Content-Security-Policy', "default-src 'none'")
+    response.headers.setdefault('Referrer-Policy', 'no-referrer')
     if os.getenv('ENABLE_ORCA_HEADERS') == 'True':
         _orca_tracker.start_background_sampler()
         is_error = response.status_code >= 500
@@ -548,9 +557,11 @@ def home(path):
 
     # split the path to see if user wants to read a specific field
     requested_value = path.split('/')[-1]
-    if requested_value in payload.keys():
-
-        return payload[requested_value]
+    if requested_value in payload:
+        val = payload[requested_value]
+        if isinstance(val, (dict, list)):
+            return jsonify(val)
+        return Response(str(val), mimetype='text/plain')
 
     return jsonify(payload)
 
@@ -558,12 +569,16 @@ if __name__ == '__main__':
 
     # decision point - HTTP or gRPC?
     if os.getenv('GRPC_ENABLED') == "True":
-        logging.info('gRPC server listening on port %s'%(grpc_serving_port))
+        logging.info('gRPC server listening on port %s', grpc_serving_port)
         grpc_serve()
 
     else:
-        app.run(
-            host=host_ip.strip('[]'), # stripping out the brackets if present
-            port=int(os.environ.get('PORT', 8080)),
-            #debug=True,
-            threaded=True)
+        port = int(os.environ.get('PORT', 8080))
+        host = host_ip.strip('[]')  # stripping out the brackets if present
+        threads = int(os.environ.get('HTTP_THREADS', max(4, (multiprocessing.cpu_count() or 1) * 2)))
+        if host == '::':
+            logging.info('HTTP server listening on dual-stack *:%s', port)
+            waitress.serve(app, listen=f'*:{port}', threads=threads)
+        else:
+            logging.info('HTTP server listening on %s:%s', host, port)
+            waitress.serve(app, host=host, port=port, threads=threads)
