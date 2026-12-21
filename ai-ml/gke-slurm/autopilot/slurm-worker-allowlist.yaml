@@ -30,23 +30,22 @@ matchingCriteria:
       command:
         - sh
         - -c
-        - |
-          #!/usr/bin/env sh
-          # SPDX-FileCopyrightText: Copyright (C) SchedMD LLC.
-          # SPDX-License-Identifier: Apache-2.0
-          
-          set -eu
-          
-          SOCKET="\${SOCKET:-"/tmp/logfile.log"}"
-          
-          mkdir -v -p "\$(dirname "\$SOCKET")"
-          rm -f "\$SOCKET"
-          if ! [ -f "\$SOCKET" ]; then
-          __TAB__mkfifo -m 777 "\$SOCKET"
-          fi
-          while IFS="" read data; do
-          __TAB__echo "\$data"
-          done <"\$SOCKET"
+        - "#!/usr/bin/env sh\n\
+          # SPDX-FileCopyrightText: Copyright (C) SchedMD LLC.\n\
+          # SPDX-License-Identifier: Apache-2.0\n\
+          \n\
+          set -eu\n\
+          \n\
+          SOCKET=\"${SOCKET:-\"/tmp/logfile.log\"}\"\n\
+          \n\
+          mkdir -v -p \"$(dirname \"$SOCKET\")\"\n\
+          rm -f \"$SOCKET\"\n\
+          if ! [ -f \"$SOCKET\" ]; then\n\
+          \tmkfifo -m 777 \"$SOCKET\"\n\
+          fi\n\
+          while IFS=\"\" read data; do\n\
+          \techo \"$data\"\n\
+          done <\"$SOCKET\"\n"
       env:
         - name: SOCKET
       volumeMounts:
