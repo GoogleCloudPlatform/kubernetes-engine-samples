@@ -46,9 +46,9 @@ spec:
           image: nvcr.io/nim/nvidia/llm-nim:1.14
           resources:
             limits:
-              nvidia.com/gpu: "8"
+              nvidia.com/gpu: "2"
             requests:
-              nvidia.com/gpu: "8"
+              nvidia.com/gpu: "2"
           env:
             - name: NGC_API_KEY
               value: "nvapi-NVKEY"
