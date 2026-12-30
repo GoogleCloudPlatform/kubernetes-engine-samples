@@ -3,8 +3,8 @@ module wi-secrets
 go 1.24.0
 
 require (
-	cloud.google.com/go/secretmanager v1.13.1
-	google.golang.org/genproto v0.0.0-20240617180043-68d350f18fd4
+	cloud.google.com/go/secretmanager v1.26.0
+	google.golang.org/genproto v0.0.0-20261221170044-6871568f69e5
 )
 
 require (
