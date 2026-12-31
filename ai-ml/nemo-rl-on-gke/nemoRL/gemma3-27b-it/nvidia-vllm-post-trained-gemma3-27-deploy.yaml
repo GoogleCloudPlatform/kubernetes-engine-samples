@@ -34,9 +34,9 @@ spec:
         image: nvcr.io/nvidia/vllm:26.02-py3
         resources:
           requests:
-            nvidia.com/gpu: "8"
+            nvidia.com/gpu: "4"
           limits:
-            nvidia.com/gpu: "8"
+            nvidia.com/gpu: "4"
         command: ["python3", "-m", "vllm.entrypoints.openai.api_server"]
         args:
         - --model=$(MODEL_ID)
